@@ -5,12 +5,12 @@ Aplikasi web untuk menyewa mobil dan motor. Pengguna dapat melihat daftar kendar
 Dibuat sebagai tugas proyek **Pemrograman, API, dan Docker** dengan Python (Flask), REST API (JSON), SQLite, dan Docker.
 
 ## Identitas Mahasiswa
-- Nama  : (isi nama)
-- NIM   : (isi NIM)
-- Kelas : (isi kelas)
+- Nama  : Detia Cindo Hameva
+- NIM   : 2371020127
+- Kelas : 7C
 
 ## Tautan
-- Repositori GitHub : (isi link repo)
+- Repositori GitHub : https://github.com/detiaaaa/rental-kendaraan-flask
 - Video Tutorial    : (isi link Google Drive)
 
 ---
