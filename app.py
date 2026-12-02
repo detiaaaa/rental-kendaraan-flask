@@ -1,49 +1,17 @@
 from flask import Flask, jsonify, render_template, request
 
-from models import Mobil, Motor, Pelanggan, Transaksi
+import database
+from models import Pelanggan
 
 app = Flask(__name__)
 
-# ---------------------------------------------------------------
-# Data sementara disimpan di list (tanpa database)
-# ---------------------------------------------------------------
-daftar_kendaraan = [
-    Mobil(1, "Toyota Avanza", "BG 1234 AB", 350000, 7),
-    Mobil(2, "Honda Brio", "BG 5678 CD", 300000, 5),
-    Mobil(3, "Daihatsu Xenia", "BG 9012 EF", 330000, 7),
-    Motor(4, "Honda Beat", "BG 3456 GH", 80000),
-    Motor(5, "Yamaha NMAX", "BG 7890 IJ", 150000),
-]
-daftar_transaksi = []
-
-# Penghitung id otomatis (dictionary)
-counter = {"kendaraan": 5, "transaksi": 0}
+# Membuat tabel (dan data awal) saat aplikasi dimulai
+database.init_db()
 
 
 # ---------------------------------------------------------------
 # Fungsi bantu
 # ---------------------------------------------------------------
-def cari_kendaraan(id_kendaraan):
-    for k in daftar_kendaraan:
-        if k.id == id_kendaraan:
-            return k
-    return None
-
-
-def cari_transaksi_berjalan(kendaraan):
-    for t in daftar_transaksi:
-        if t.kendaraan is kendaraan and t.status == "berjalan":
-            return t
-    return None
-
-
-def plat_sudah_dipakai(plat, kecuali_id=None):
-    for k in daftar_kendaraan:
-        if k.plat.lower() == plat.lower() and k.id != kecuali_id:
-            return True
-    return False
-
-
 def validasi_data_kendaraan(data):
     """Memeriksa input nama, plat, dan tarif. Mengembalikan (nama, plat, tarif, pesan_error)."""
     nama = str(data.get("nama", "")).strip()
@@ -77,28 +45,17 @@ def beranda():
 # ---------------------------------------------------------------
 @app.route("/api/kendaraan", methods=["GET"])
 def get_kendaraan():
-    cari = request.args.get("cari", "").strip().lower()
-    jenis = request.args.get("jenis", "").strip().lower()
+    cari = request.args.get("cari", "").strip()
+    jenis = request.args.get("jenis", "").strip()
     status = request.args.get("status", "").strip().lower()
 
-    hasil = []
-    for k in daftar_kendaraan:
-        if cari and cari not in k.nama.lower() and cari not in k.plat.lower():
-            continue
-        if jenis and k.jenis().lower() != jenis:
-            continue
-        if status == "tersedia" and not k.tersedia:
-            continue
-        if status == "disewa" and k.tersedia:
-            continue
-        hasil.append(k.to_dict())
-
-    return jsonify(hasil), 200
+    hasil = database.ambil_kendaraan(cari, jenis, status)
+    return jsonify([k.to_dict() for k in hasil]), 200
 
 
 @app.route("/api/kendaraan/<int:id_kendaraan>", methods=["GET"])
 def get_satu_kendaraan(id_kendaraan):
-    kendaraan = cari_kendaraan(id_kendaraan)
+    kendaraan = database.ambil_satu_kendaraan(id_kendaraan)
     if kendaraan is None:
         return jsonify({"error": "Kendaraan tidak ditemukan"}), 404
     return jsonify(kendaraan.to_dict()), 200
@@ -119,22 +76,17 @@ def tambah_kendaraan():
         if jenis not in ("mobil", "motor"):
             return jsonify({"error": "Jenis harus 'mobil' atau 'motor'"}), 400
 
-        if plat_sudah_dipakai(plat):
+        if database.plat_sudah_dipakai(plat):
             return jsonify({"error": "Plat nomor sudah terdaftar"}), 409
 
-        counter["kendaraan"] += 1
-        id_baru = counter["kendaraan"]
-
+        kapasitas = None
         if jenis == "mobil":
             try:
                 kapasitas = int(data.get("kapasitas", 5))
             except (TypeError, ValueError):
                 return jsonify({"error": "Kapasitas harus berupa angka"}), 400
-            baru = Mobil(id_baru, nama, plat, tarif, kapasitas)
-        else:
-            baru = Motor(id_baru, nama, plat, tarif)
 
-        daftar_kendaraan.append(baru)
+        baru = database.tambah_kendaraan(jenis, nama, plat, tarif, kapasitas)
         return jsonify({"pesan": f"{nama} berhasil ditambahkan", "data": baru.to_dict()}), 201
     except Exception:
         return jsonify({"error": "Terjadi kesalahan pada server"}), 500
@@ -143,7 +95,7 @@ def tambah_kendaraan():
 @app.route("/api/kendaraan/<int:id_kendaraan>", methods=["PUT"])
 def ubah_kendaraan(id_kendaraan):
     try:
-        kendaraan = cari_kendaraan(id_kendaraan)
+        kendaraan = database.ambil_satu_kendaraan(id_kendaraan)
         if kendaraan is None:
             return jsonify({"error": "Kendaraan tidak ditemukan"}), 404
 
@@ -155,24 +107,25 @@ def ubah_kendaraan(id_kendaraan):
         if pesan:
             return jsonify({"error": pesan}), 400
 
-        if plat_sudah_dipakai(plat, kecuali_id=id_kendaraan):
+        if database.plat_sudah_dipakai(plat, kecuali_id=id_kendaraan):
             return jsonify({"error": "Plat nomor sudah dipakai kendaraan lain"}), 409
 
-        kendaraan.ubah_data(nama, plat, tarif)
-        return jsonify({"pesan": "Data kendaraan diperbarui", "data": kendaraan.to_dict()}), 200
+        database.ubah_kendaraan(id_kendaraan, nama, plat, tarif)
+        terbaru = database.ambil_satu_kendaraan(id_kendaraan)
+        return jsonify({"pesan": "Data kendaraan diperbarui", "data": terbaru.to_dict()}), 200
     except Exception:
         return jsonify({"error": "Terjadi kesalahan pada server"}), 500
 
 
 @app.route("/api/kendaraan/<int:id_kendaraan>", methods=["DELETE"])
 def hapus_kendaraan(id_kendaraan):
-    kendaraan = cari_kendaraan(id_kendaraan)
+    kendaraan = database.ambil_satu_kendaraan(id_kendaraan)
     if kendaraan is None:
         return jsonify({"error": "Kendaraan tidak ditemukan"}), 404
     if not kendaraan.tersedia:
         return jsonify({"error": "Kendaraan sedang disewa, tidak bisa dihapus"}), 409
 
-    daftar_kendaraan.remove(kendaraan)
+    database.hapus_kendaraan(id_kendaraan)
     return jsonify({"pesan": f"{kendaraan.nama} berhasil dihapus"}), 200
 
 
@@ -202,7 +155,7 @@ def sewa():
         if hari <= 0:
             return jsonify({"error": "Jumlah hari harus lebih dari 0"}), 400
 
-        kendaraan = cari_kendaraan(id_kendaraan)
+        kendaraan = database.ambil_satu_kendaraan(id_kendaraan)
         if kendaraan is None:
             return jsonify({"error": "Kendaraan tidak ditemukan"}), 404
 
@@ -211,10 +164,9 @@ def sewa():
         except ValueError as e:
             return jsonify({"error": str(e)}), 409
 
+        database.simpan_status(kendaraan)
         total = kendaraan.hitung_biaya(hari)
-        counter["transaksi"] += 1
-        transaksi = Transaksi(counter["transaksi"], kendaraan, Pelanggan(nama, no_hp), hari, total)
-        daftar_transaksi.append(transaksi)
+        transaksi = database.tambah_transaksi(kendaraan, Pelanggan(nama, no_hp), hari, total)
 
         return jsonify({
             "pesan": f"{kendaraan.nama} berhasil disewa oleh {nama}",
@@ -227,7 +179,7 @@ def sewa():
 
 @app.route("/api/kembali/<int:id_kendaraan>", methods=["POST"])
 def kembali(id_kendaraan):
-    kendaraan = cari_kendaraan(id_kendaraan)
+    kendaraan = database.ambil_satu_kendaraan(id_kendaraan)
     if kendaraan is None:
         return jsonify({"error": "Kendaraan tidak ditemukan"}), 404
 
@@ -236,9 +188,8 @@ def kembali(id_kendaraan):
     except ValueError as e:
         return jsonify({"error": str(e)}), 409
 
-    transaksi = cari_transaksi_berjalan(kendaraan)
-    if transaksi:
-        transaksi.selesai()
+    database.simpan_status(kendaraan)
+    database.selesaikan_transaksi(id_kendaraan)
 
     return jsonify({"pesan": f"{kendaraan.nama} sudah dikembalikan"}), 200
 
@@ -249,8 +200,8 @@ def kembali(id_kendaraan):
 @app.route("/api/transaksi", methods=["GET"])
 def get_transaksi():
     # Transaksi terbaru ditampilkan paling atas
-    hasil = [t.to_dict() for t in reversed(daftar_transaksi)]
-    return jsonify(hasil), 200
+    hasil = database.ambil_transaksi()
+    return jsonify([t.to_dict() for t in hasil]), 200
 
 
 # ---------------------------------------------------------------

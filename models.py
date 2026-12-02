@@ -131,22 +131,18 @@ class Pelanggan:
 class Transaksi:
     """Riwayat satu kali penyewaan."""
 
-    def __init__(self, id, kendaraan, pelanggan, hari, total):
+    def __init__(self, id, kendaraan_nama, pelanggan, hari, total, tanggal=None, status="berjalan"):
         self._id = id
-        self._kendaraan = kendaraan
+        self._kendaraan_nama = kendaraan_nama
         self._pelanggan = pelanggan
         self._hari = hari
         self._total = total
-        self._tanggal = datetime.now()
-        self._status = "berjalan"
+        self._tanggal = tanggal or datetime.now()
+        self._status = status
 
     @property
     def id(self):
         return self._id
-
-    @property
-    def kendaraan(self):
-        return self._kendaraan
 
     @property
     def status(self):
@@ -158,7 +154,7 @@ class Transaksi:
     def to_dict(self):
         return {
             "id": self._id,
-            "kendaraan": self._kendaraan.nama,
+            "kendaraan": self._kendaraan_nama,
             "pelanggan": self._pelanggan.to_dict(),
             "hari": self._hari,
             "total_biaya": self._total,
