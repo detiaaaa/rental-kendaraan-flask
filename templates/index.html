@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rental Kendaraan</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>🚗 Rental Kendaraan</h1>
+    <p>Sewa mobil dan motor dengan mudah</p>
+  </header>
+
+  <main>
+    <p id="pesan"></p>
+
+    <!-- Daftar kendaraan + pencarian -->
+    <section>
+      <h2>Daftar Kendaraan</h2>
+      <div class="filter">
+        <input type="text" id="cari" placeholder="Cari nama atau plat...">
+        <select id="filter-jenis">
+          <option value="">Semua jenis</option>
+          <option value="mobil">Mobil</option>
+          <option value="motor">Motor</option>
+        </select>
+        <select id="filter-status">
+          <option value="">Semua status</option>
+          <option value="tersedia">Tersedia</option>
+          <option value="disewa">Disewa</option>
+        </select>
+      </div>
+      <div id="daftar" class="grid"></div>
+    </section>
+
+    <!-- Form sewa -->
+    <section>
+      <h2>Form Sewa</h2>
+      <form id="form-sewa">
+        <label>Kendaraan
+          <select id="sewa-kendaraan"></select>
+        </label>
+        <label>Nama Penyewa
+          <input type="text" id="sewa-nama" placeholder="Nama lengkap">
+        </label>
+        <label>No HP
+          <input type="text" id="sewa-hp" placeholder="Contoh: 081234567890">
+        </label>
+        <label>Jumlah Hari
+          <input type="number" id="sewa-hari" placeholder="Contoh: 3">
+        </label>
+        <button type="submit">Sewa Sekarang</button>
+      </form>
+    </section>
+
+    <!-- Form tambah / ubah kendaraan -->
+    <section>
+      <h2 id="judul-form">Tambah Kendaraan</h2>
+      <form id="form-kendaraan">
+        <label>Jenis
+          <select id="k-jenis">
+            <option value="mobil">Mobil</option>
+            <option value="motor">Motor</option>
+          </select>
+        </label>
+        <label>Nama Kendaraan
+          <input type="text" id="k-nama" placeholder="Contoh: Toyota Innova">
+        </label>
+        <label>Plat Nomor
+          <input type="text" id="k-plat" placeholder="Contoh: BG 1111 XY">
+        </label>
+        <label>Tarif per Hari (Rp)
+          <input type="number" id="k-tarif" placeholder="Contoh: 400000">
+        </label>
+        <label id="label-kapasitas">Kapasitas (orang)
+          <input type="number" id="k-kapasitas" placeholder="Contoh: 7">
+        </label>
+        <button type="submit" id="btn-simpan">Simpan</button>
+        <button type="button" id="btn-batal" class="abu" hidden>Batal</button>
+      </form>
+    </section>
+
+    <!-- Riwayat transaksi -->
+    <section>
+      <h2>Riwayat Transaksi</h2>
+      <div class="tabel-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Kendaraan</th>
+              <th>Penyewa</th>
+              <th>Hari</th>
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="riwayat"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const rupiah = (n) => "Rp " + n.toLocaleString("id-ID");
+    let idSedangDiubah = null; // null = mode tambah, angka = mode ubah
+
+    // ---------- Fungsi bantu ----------
+    function tampilPesan(teks, sukses) {
+      const el = document.getElementById("pesan");
+      el.textContent = teks;
+      el.className = sukses ? "sukses" : "gagal";
+    }
+
+    // Mengirim request ke API dan mengembalikan {ok, status, data}
+    async function panggilApi(url, method = "GET", body = null) {
+      try {
+        const opsi = { method, headers: {} };
+        if (body) {
+          opsi.headers["Content-Type"] = "application/json";
+          opsi.body = JSON.stringify(body);
+        }
+        const res = await fetch(url, opsi);
+        const data = await res.json();
+        return { ok: res.ok, status: res.status, data };
+      } catch (err) {
+        return { ok: false, status: 0, data: { error: "Gagal terhubung ke server" } };
+      }
+    }
+
+    function tampilHasil(hasil) {
+      if (hasil.ok) {
+        tampilPesan(hasil.data.pesan, true);
+      } else if (hasil.status === 0) {
+        tampilPesan(hasil.data.error, false);
+      } else {
+        tampilPesan(`Error ${hasil.status}: ${hasil.data.error}`, false);
+      }
+    }
+
+    function buatElemen(tag, teks, kelas) {
+      const el = document.createElement(tag);
+      if (teks !== undefined) el.textContent = teks;
+      if (kelas) el.className = kelas;
+      return el;
+    }
+
+    // ---------- Daftar kendaraan ----------
+    async function muatKendaraan() {
+      const params = new URLSearchParams({
+        cari: document.getElementById("cari").value,
+        jenis: document.getElementById("filter-jenis").value,
+        status: document.getElementById("filter-status").value,
+      });
+      const hasil = await panggilApi("/api/kendaraan?" + params.toString());
+      if (!hasil.ok) return tampilHasil(hasil);
+
+      const daftar = document.getElementById("daftar");
+      daftar.innerHTML = "";
+
+      if (hasil.data.length === 0) {
+        daftar.append(buatElemen("p", "Tidak ada kendaraan yang cocok."));
+        return;
+      }
+
+      hasil.data.forEach((k) => {
+        const kartu = buatElemen("div", undefined, "kartu");
+        kartu.append(buatElemen("h3", k.nama));
+        kartu.append(buatElemen("p", `${k.jenis} • ${k.plat} • ${rupiah(k.tarif_per_hari)}/hari`));
+
+        const status = buatElemen(
+          "span",
+          k.tersedia ? "Tersedia" : "Disewa oleh " + k.penyewa,
+          k.tersedia ? "badge ok" : "badge no"
+        );
+        kartu.append(status);
+
+        const aksi = buatElemen("div", undefined, "aksi");
+        if (!k.tersedia) {
+          const btnKembali = buatElemen("button", "Kembalikan", "kecil");
+          btnKembali.onclick = () => kembalikan(k.id);
+          aksi.append(btnKembali);
+        }
+        const btnUbah = buatElemen("button", "Ubah", "kecil abu");
+        btnUbah.onclick = () => mulaiUbah(k);
+        const btnHapus = buatElemen("button", "Hapus", "kecil merah");
+        btnHapus.onclick = () => hapus(k);
+        aksi.append(btnUbah, btnHapus);
+
+        kartu.append(aksi);
+        daftar.append(kartu);
+      });
+    }
+
+    // Pilihan kendaraan di form sewa (hanya yang tersedia)
+    async function muatPilihanSewa() {
+      const hasil = await panggilApi("/api/kendaraan?status=tersedia");
+      const pilihan = document.getElementById("sewa-kendaraan");
+      pilihan.innerHTML = "";
+      if (!hasil.ok) return;
+      hasil.data.forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k.id;
+        opt.textContent = `${k.nama} (${k.jenis}) - ${rupiah(k.tarif_per_hari)}/hari`;
+        pilihan.append(opt);
+      });
+    }
+
+    // ---------- Riwayat ----------
+    async function muatRiwayat() {
+      const hasil = await panggilApi("/api/transaksi");
+      const tbody = document.getElementById("riwayat");
+      tbody.innerHTML = "";
+      if (!hasil.ok) return;
+
+      if (hasil.data.length === 0) {
+        const tr = document.createElement("tr");
+        const td = buatElemen("td", "Belum ada transaksi.");
+        td.colSpan = 6;
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+
+      hasil.data.forEach((t) => {
+        const tr = document.createElement("tr");
+        tr.append(
+          buatElemen("td", t.tanggal),
+          buatElemen("td", t.kendaraan),
+          buatElemen("td", `${t.pelanggan.nama} (${t.pelanggan.no_hp})`),
+          buatElemen("td", String(t.hari)),
+          buatElemen("td", rupiah(t.total_biaya)),
+          buatElemen("td", t.status, t.status === "selesai" ? "badge ok" : "badge no")
+        );
+        tbody.append(tr);
+      });
+    }
+
+    async function muatSemua() {
+      await Promise.all([muatKendaraan(), muatPilihanSewa(), muatRiwayat()]);
+    }
+
+    // ---------- Sewa dan kembalikan ----------
+    document.getElementById("form-sewa").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const hasil = await panggilApi("/api/sewa", "POST", {
+        id_kendaraan: document.getElementById("sewa-kendaraan").value,
+        penyewa: document.getElementById("sewa-nama").value,
+        no_hp: document.getElementById("sewa-hp").value,
+        hari: document.getElementById("sewa-hari").value,
+      });
+      if (hasil.ok) {
+        tampilPesan(`${hasil.data.pesan}. Total biaya: ${rupiah(hasil.data.total_biaya)}`, true);
+        e.target.reset();
+      } else {
+        tampilHasil(hasil);
+      }
+      muatSemua();
+    });
+
+    async function kembalikan(id) {
+      const hasil = await panggilApi("/api/kembali/" + id, "POST");
+      tampilHasil(hasil);
+      muatSemua();
+    }
+
+    // ---------- Tambah, ubah, hapus kendaraan ----------
+    function aturFormKapasitas() {
+      const mobil = document.getElementById("k-jenis").value === "mobil";
+      document.getElementById("label-kapasitas").hidden = !mobil;
+    }
+    document.getElementById("k-jenis").addEventListener("change", aturFormKapasitas);
+
+    function resetFormKendaraan() {
+      idSedangDiubah = null;
+      document.getElementById("form-kendaraan").reset();
+      document.getElementById("k-jenis").disabled = false;
+      document.getElementById("judul-form").textContent = "Tambah Kendaraan";
+      document.getElementById("btn-simpan").textContent = "Simpan";
+      document.getElementById("btn-batal").hidden = true;
+      aturFormKapasitas();
+    }
+
+    function mulaiUbah(k) {
+      idSedangDiubah = k.id;
+      document.getElementById("k-jenis").value = k.jenis.toLowerCase();
+      document.getElementById("k-jenis").disabled = true;
+      document.getElementById("k-nama").value = k.nama;
+      document.getElementById("k-plat").value = k.plat;
+      document.getElementById("k-tarif").value = k.tarif_per_hari;
+      document.getElementById("judul-form").textContent = "Ubah Kendaraan";
+      document.getElementById("btn-simpan").textContent = "Simpan Perubahan";
+      document.getElementById("btn-batal").hidden = false;
+      aturFormKapasitas();
+      document.getElementById("form-kendaraan").scrollIntoView({ behavior: "smooth" });
+    }
+
+    document.getElementById("btn-batal").addEventListener("click", resetFormKendaraan);
+
+    document.getElementById("form-kendaraan").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = {
+        jenis: document.getElementById("k-jenis").value,
+        nama: document.getElementById("k-nama").value,
+        plat: document.getElementById("k-plat").value,
+        tarif_per_hari: document.getElementById("k-tarif").value,
+        kapasitas: document.getElementById("k-kapasitas").value || 5,
+      };
+
+      let hasil;
+      if (idSedangDiubah === null) {
+        hasil = await panggilApi("/api/kendaraan", "POST", data);
+      } else {
+        hasil = await panggilApi("/api/kendaraan/" + idSedangDiubah, "PUT", data);
+      }
+
+      tampilHasil(hasil);
+      if (hasil.ok) resetFormKendaraan();
+      muatSemua();
+    });
+
+    async function hapus(k) {
+      if (!confirm(`Hapus ${k.nama}?`)) return;
+      const hasil = await panggilApi("/api/kendaraan/" + k.id, "DELETE");
+      tampilHasil(hasil);
+      muatSemua();
+    }
+
+    // ---------- Pencarian dan filter ----------
+    document.getElementById("cari").addEventListener("input", muatKendaraan);
+    document.getElementById("filter-jenis").addEventListener("change", muatKendaraan);
+    document.getElementById("filter-status").addEventListener("change", muatKendaraan);
+
+    // ---------- Mulai ----------
+    aturFormKapasitas();
+    muatSemua();
+  </script>
+</body>
+</html>
