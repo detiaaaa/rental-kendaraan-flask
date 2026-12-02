@@ -50,7 +50,11 @@ def get_kendaraan():
     status = request.args.get("status", "").strip().lower()
 
     hasil = database.ambil_kendaraan(cari, jenis, status)
-    return jsonify([k.to_dict() for k in hasil]), 200
+    hasil = database.ambil_kendaraan(cari, jenis, status)
+    daftar = []
+    for k in hasil:
+        daftar.append(k.to_dict())
+    return jsonify(daftar), 200
 
 
 @app.route("/api/kendaraan/<int:id_kendaraan>", methods=["GET"])
