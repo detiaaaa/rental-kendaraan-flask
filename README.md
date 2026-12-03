@@ -11,7 +11,7 @@ Dibuat sebagai tugas proyek **Pemrograman, API, dan Docker** dengan Python (Flas
 
 ## Tautan
 - Repositori GitHub : https://github.com/detiaaaa/rental-kendaraan-flask
-- Video Tutorial    : (isi link Google Drive)
+- Video Tutorial    : https://drive.google.com/drive/folders/1wJ1x1br7Pp50SkX4XNO6Y3M06PDDZ8e-
 
 ---
 
